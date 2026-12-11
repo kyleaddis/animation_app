@@ -13,8 +13,15 @@
     <div class="brand">
       <span class="brand-dot" aria-hidden="true"></span>
       <h1>Animation Creator</h1>
+      <input id="projectName" class="project-name" type="text" value="Untitled project"
+        aria-label="Project name" spellcheck="false" maxlength="80">
     </div>
     <div class="topbar-actions">
+      <label class="btn btn-ghost" title="Open a saved project file (.json)">
+        <input id="openInput" type="file" accept=".json,application/json" hidden>
+        Open
+      </label>
+      <button id="saveBtn" class="btn btn-ghost" title="Save the project to a file you can open later" disabled>Save</button>
       <label class="btn btn-ghost" title="Add images from disk as frames">
         <input id="importInput" type="file" accept="image/*" multiple hidden>
         Import images
@@ -108,6 +115,7 @@
           <dt>Del</dt><dd>Delete selected</dd>
           <dt>D</dt><dd>Duplicate selected</dd>
           <dt>⌘/Ctrl Z</dt><dd>Undo</dd>
+          <dt>⌘/Ctrl S</dt><dd>Save project file</dd>
           <dt>Esc</dt><dd>Back to live view</dd>
         </dl>
       </details>

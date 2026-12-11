@@ -76,6 +76,29 @@ h2 {
   box-shadow: 0 0 12px rgba(255, 90, 95, 0.6);
 }
 
+.project-name {
+  width: 220px;
+  margin-left: 8px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.project-name:hover {
+  border-color: var(--border);
+}
+
+.project-name:focus {
+  border-color: var(--focus);
+  background: var(--surface-2);
+  color: var(--text);
+  outline: none;
+}
+
 .topbar-actions {
   display: flex;
   gap: 10px;
@@ -646,6 +669,14 @@ input[type="range"] {
 /* ---------- Responsive ---------- */
 
 @media (max-width: 860px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .project-name {
+    width: 140px;
+  }
+
   .workspace {
     grid-template-columns: 1fr;
   }

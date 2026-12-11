@@ -40,6 +40,9 @@
     clearBtn: $("clearBtn"),
     importInput: $("importInput"),
     exportBtn: $("exportBtn"),
+    projectName: $("projectName"),
+    saveBtn: $("saveBtn"),
+    openInput: $("openInput"),
     timeline: $("timeline"),
     dupBtn: $("dupBtn"),
     deleteBtn: $("deleteBtn"),
@@ -66,6 +69,7 @@
       loop: true,
       timer: 0,
       deviceId: "",
+      name: "Untitled project",
     },
   };
 
@@ -286,7 +290,7 @@
   // ---------- Editing & undo ----------
 
   function pushUndo() {
-    state.undo.push({ frames: state.frames.slice(), selected: state.selected });
+    state.undo.push({ frames: state.frames.slice(), selected: state.selected, size: state.size });
     if (state.undo.length > UNDO_LIMIT) {
       state.undo.shift();
       releaseUnusedUrls();
@@ -311,6 +315,7 @@
     if (!snap) return;
     stop();
     state.frames = snap.frames;
+    if (snap.size && (snap.size.w !== state.size?.w || snap.size.h !== state.size?.h)) setProjectSize(snap.size);
     state.selected = Math.min(snap.selected, state.frames.length - 1);
     if (state.selected < 0 && state.mode === "review") state.mode = "live";
     afterChange();
@@ -531,7 +536,7 @@
 
       const ext = mimeType.startsWith("video/mp4") ? "mp4" : "webm";
       const blob = new Blob(chunks, { type: mimeType.split(";")[0] });
-      download(blob, `animation-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`);
+      download(blob, `${fileBase()}.${ext}`);
       const kb = blob.size / 1024;
       const size = kb < 1024 ? `${Math.max(1, Math.round(kb))} KB` : `${(kb / 1024).toFixed(1)} MB`;
       toast(`Exported ${ext.toUpperCase()} (${size}).`);
@@ -551,6 +556,95 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // ---------- Project files ----------
+
+  // Safe file name from the project name.
+  function fileBase() {
+    const name = state.settings.name.trim().replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80);
+    return name || "animation";
+  }
+
+  const blobToDataUrl = (blob) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+
+  // Format: { name, fps, settings, size, frames: [{ id, data }] }, where data is an
+  // image data URL. Files saved by the earlier version of this app use the same
+  // name/fps/frames[].data fields, so they open here too.
+  async function saveProject() {
+    if (!state.frames.length || state.busy) return;
+    state.busy = true;
+    updateUI();
+    try {
+      const frames = await Promise.all(
+        state.frames.map(async (f) => ({ id: f.id, data: await blobToDataUrl(f.blob) }))
+      );
+      const { deviceId, ...settings } = state.settings;
+      const project = {
+        app: "animation-creator",
+        version: 1,
+        name: state.settings.name,
+        fps: state.settings.fps,
+        settings,
+        size: state.size,
+        savedAt: new Date().toISOString(),
+        frames,
+      };
+      const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+      download(blob, `${fileBase()}.json`);
+      toast(`Saved “${state.settings.name}” (${frames.length} frames).`);
+    } catch (err) {
+      toast(`Save failed: ${err.message}`);
+    } finally {
+      state.busy = false;
+      updateUI();
+    }
+  }
+
+  async function openProject(file) {
+    if (!file || state.busy) return;
+    state.busy = true;
+    updateUI();
+    try {
+      const project = JSON.parse(await file.text());
+      const list = Array.isArray(project.frames) ? project.frames : [];
+      const frames = [];
+      for (const f of list) {
+        if (typeof f?.data !== "string" || !f.data.startsWith("data:image/")) continue;
+        const blob = await (await fetch(f.data)).blob();
+        frames.push(await makeFrame(blob, String(f.id ?? uid())));
+      }
+      if (!frames.length) throw new Error("no frames found in it");
+
+      stop();
+      pushUndo();
+      const { deviceId, ...settings } = project.settings || {};
+      Object.assign(state.settings, settings);
+      if (project.fps) state.settings.fps = Math.min(30, Math.max(1, Number(project.fps) || 8));
+      state.settings.name = String(project.name || file.name.replace(/\.json$/i, "") || "Untitled project");
+      state.frames = frames;
+      state.selected = -1;
+      const first = frames[0].img;
+      setProjectSize(
+        project.size?.w && project.size?.h ? project.size : fitSize(first.naturalWidth, first.naturalHeight)
+      );
+      applySettings();
+      goLive();
+      afterChange();
+      toast(`Opened “${state.settings.name}” (${frames.length} frames).`);
+    } catch (err) {
+      const reason = err instanceof SyntaxError ? "it isn't a project file" : err.message;
+      toast(`Couldn't open that file: ${reason}.`);
+    } finally {
+      state.busy = false;
+      updateUI();
+    }
   }
 
   // ---------- Timeline ----------
@@ -671,6 +765,7 @@
     el.playBtn.disabled = n < 1 || state.busy;
     el.captureBtn.disabled = state.busy || !state.stream;
     el.exportBtn.disabled = n < 1 || state.busy;
+    el.saveBtn.disabled = n < 1 || state.busy;
     el.clearBtn.disabled = n < 1 || state.busy;
     el.dupBtn.disabled = !hasSel || state.busy;
     el.deleteBtn.disabled = !hasSel || state.busy;
@@ -686,6 +781,7 @@
     el.fpsRange.value = s.fps;
     el.loopToggle.checked = s.loop;
     el.timerSelect.value = String(s.timer);
+    if (document.activeElement !== el.projectName) el.projectName.value = s.name;
     el.video.classList.toggle("mirrored", s.mirror);
     el.grid.hidden = !s.grid;
     el.onionOut.textContent = `${s.onion}%`;
@@ -723,6 +819,23 @@
   el.dupBtn.addEventListener("click", duplicateSelected);
   el.deleteBtn.addEventListener("click", deleteSelected);
   el.undoBtn.addEventListener("click", undo);
+  el.saveBtn.addEventListener("click", saveProject);
+  el.openInput.addEventListener("change", () => {
+    openProject(el.openInput.files[0]);
+    el.openInput.value = "";
+  });
+  el.projectName.addEventListener("input", () => {
+    state.settings.name = el.projectName.value;
+    scheduleSave();
+  });
+  el.projectName.addEventListener("change", () => {
+    state.settings.name = el.projectName.value.trim() || "Untitled project";
+    el.projectName.value = state.settings.name;
+    scheduleSave();
+  });
+  el.projectName.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape") el.projectName.blur();
+  });
   el.importInput.addEventListener("change", () => {
     importFiles(el.importInput.files);
     el.importInput.value = "";
@@ -732,7 +845,10 @@
     const tag = e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || state.busy) return;
     const n = state.frames.length;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      saveProject();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
       e.preventDefault();
       undo();
     } else if (e.metaKey || e.ctrlKey || e.altKey) {
