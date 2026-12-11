@@ -1,29 +1,138 @@
 <!doctype html>
-<html>
+<html lang="en">
+
 <head>
-  <title>WebRTC: Still photo capture demo</title>
-  <meta charset='utf-8'>
-  <link rel="stylesheet" href="main.css" type="text/css" media="all">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Animation Creator</title>
+  <link rel="stylesheet" href="main.css">
 </head>
+
 <body>
-  <h1>WebRTC: Still photo capture demo</h1>
-  <p>
-    This example demonstrates how to set up a media stream using your built-in webcam, fetch an image from that stream, and create a PNG using that image.
-  </p>
-  <main>
-    <div class="camera">
-      <video id="video" class="mediabox">Video stream not available.</video>
-      <button id="startbutton">Take photo</button> 
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1>Animation Creator</h1>
     </div>
-    <canvas id="canvas">
-    </canvas>
-    <div class="output">
-      <img id="photo" class="mediabox" alt="The screen capture will appear in this box."> 
+    <div class="topbar-actions">
+      <label class="btn btn-ghost" title="Add images from disk as frames">
+        <input id="importInput" type="file" accept="image/*" multiple hidden>
+        Import images
+      </label>
+      <button id="exportBtn" class="btn btn-primary" disabled>Export video</button>
     </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-wrap">
+      <div id="stage" class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="onionCanvas" class="overlay" aria-hidden="true"></canvas>
+        <div id="grid" class="overlay grid" aria-hidden="true" hidden></div>
+        <canvas id="playerCanvas" class="overlay player" hidden></canvas>
+        <div id="countdown" class="countdown" hidden></div>
+        <div id="flash" class="flash" aria-hidden="true"></div>
+        <div id="stageMessage" class="stage-message" hidden>
+          <p id="stageMessageText"></p>
+          <button id="retryCameraBtn" class="btn btn-ghost">Try camera again</button>
+        </div>
+        <span id="modeBadge" class="mode-badge">Live</span>
+      </div>
+
+      <div class="transport">
+        <button id="playBtn" class="btn btn-icon" title="Play / pause (Space)" disabled>
+          <svg viewBox="0 0 24 24" class="icon-play"><path d="M8 5v14l11-7z" /></svg>
+          <svg viewBox="0 0 24 24" class="icon-pause"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+        </button>
+        <button id="captureBtn" class="btn btn-capture" title="Capture frame (Enter)">
+          <span class="capture-ring"></span>
+          <span>Capture</span>
+        </button>
+        <div class="counter">
+          <strong id="frameCount">0</strong> frames · <span id="duration">0.0s</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>Camera</h2>
+      <label class="field">
+        <span>Source</span>
+        <select id="cameraSelect"></select>
+      </label>
+      <label class="toggle">
+        <input id="mirrorToggle" type="checkbox" checked>
+        <span>Mirror preview</span>
+      </label>
+      <label class="toggle">
+        <input id="gridToggle" type="checkbox">
+        <span>Rule-of-thirds grid</span>
+      </label>
+
+      <h2>Onion skin</h2>
+      <label class="field">
+        <span>Opacity <output id="onionOut">35%</output></span>
+        <input id="onionRange" type="range" min="0" max="80" value="35">
+      </label>
+      <label class="field">
+        <span>Layers <output id="layersOut">1</output></span>
+        <input id="layersRange" type="range" min="1" max="3" value="1">
+      </label>
+
+      <h2>Playback</h2>
+      <label class="field">
+        <span>Frame rate <output id="fpsOut">8 fps</output></span>
+        <input id="fpsRange" type="range" min="1" max="30" value="8">
+      </label>
+      <label class="toggle">
+        <input id="loopToggle" type="checkbox" checked>
+        <span>Loop</span>
+      </label>
+
+      <h2>Capture</h2>
+      <label class="field">
+        <span>Self-timer</span>
+        <select id="timerSelect">
+          <option value="0">Off</option>
+          <option value="3">3 seconds</option>
+          <option value="5">5 seconds</option>
+        </select>
+      </label>
+
+      <details class="shortcuts">
+        <summary>Keyboard shortcuts</summary>
+        <dl>
+          <dt>Enter</dt><dd>Capture frame</dd>
+          <dt>Space</dt><dd>Play / pause</dd>
+          <dt>← →</dt><dd>Select frame</dd>
+          <dt>Del</dt><dd>Delete selected</dd>
+          <dt>D</dt><dd>Duplicate selected</dd>
+          <dt>⌘/Ctrl Z</dt><dd>Undo</dd>
+          <dt>Esc</dt><dd>Back to live view</dd>
+        </dl>
+      </details>
+
+      <button id="clearBtn" class="btn btn-danger" disabled>Clear all frames</button>
+    </aside>
   </main>
-  <p>
-    See MDN <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Taking_still_photos"> Taking still photos with WebRTC</a>.
-  </p>
-  <script src="capture.js"></script>
+
+  <footer class="timeline-wrap">
+    <div class="timeline-head">
+      <h2>Timeline</h2>
+      <div class="timeline-tools">
+        <button id="dupBtn" class="btn btn-small" disabled>Duplicate</button>
+        <button id="deleteBtn" class="btn btn-small" disabled>Delete</button>
+        <button id="undoBtn" class="btn btn-small" disabled>Undo</button>
+      </div>
+    </div>
+    <ol id="timeline" class="timeline" aria-label="Frames">
+      <li class="timeline-empty">Capture or import frames to start your animation. Drag frames to reorder.</li>
+    </ol>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
 </body>
+
 </html>
