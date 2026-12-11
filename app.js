@@ -1,6 +1,6 @@
 // Animation Creator — a small stop-motion studio that runs entirely in the browser.
-// Capture frames from a webcam (or import images), arrange them on a timeline,
-// preview with onion skinning, play back at any frame rate and export a video.
+// Capture frames from a webcam, draw them (draw.js), or import images; arrange
+// them on a timeline, preview with onion skinning, play back and export a video.
 (() => {
   "use strict";
 
@@ -48,6 +48,10 @@
     deleteBtn: $("deleteBtn"),
     undoBtn: $("undoBtn"),
     toast: $("toast"),
+    sceneCanvas: $("sceneCanvas"),
+    sourceButtons: [...document.querySelectorAll(".source-switch [data-source]")],
+    drawPanel: $("drawPanel"),
+    cameraPanel: $("cameraPanel"),
   };
 
   const state = {
@@ -70,6 +74,7 @@
       timer: 0,
       deviceId: "",
       name: "Untitled project",
+      source: "camera",  // "camera" | "draw"
     },
   };
 
@@ -77,6 +82,28 @@
   const workCtx = work.getContext("2d");
   const onionCtx = el.onion.getContext("2d");
   const playerCtx = el.player.getContext("2d");
+
+  const isDrawing = () => state.settings.source === "draw";
+
+  const scene = window.DrawScene.create({
+    canvas: el.sceneCanvas,
+    onHistory: (entry) => {
+      state.undo.push({ scene: entry });
+      if (state.undo.length > UNDO_LIMIT) {
+        state.undo.shift();
+        releaseUnusedUrls();
+      }
+      updateUI();
+    },
+    onChange: () => {
+      updateUI();
+      scheduleSave();
+    },
+    onInactivePointer: () => {
+      if (isDrawing() && state.mode !== "live") goLive();
+    },
+    toast,
+  });
 
   // ---------- Helpers ----------
 
@@ -132,6 +159,7 @@
       c.height = size.h;
     }
     el.stage.style.setProperty("--ar", (size.w / size.h).toFixed(4));
+    scene.setSize(size.w, size.h);
   }
 
   function ensureSize(fallbackW, fallbackH) {
@@ -210,7 +238,8 @@
   }
 
   el.video.addEventListener("loadedmetadata", () => {
-    if (!state.frames.length) {
+    // Match the camera's shape, unless frames or a drawing already fix the size.
+    if (!state.frames.length && scene.isEmpty()) {
       state.size = null;
       ensureSize();
     }
@@ -220,6 +249,7 @@
 
   async function capture() {
     if (state.busy) return;
+    if (isDrawing()) return captureDrawing();
     if (!state.stream || !el.video.videoWidth) {
       toast("Camera isn't ready — try importing images instead.");
       return;
@@ -248,6 +278,20 @@
     const blob = await canvasToBlob(work);
     const frame = await makeFrame(blob);
 
+    pushUndo();
+    state.frames.push(frame);
+    state.selected = -1;
+    flash();
+    afterChange({ scrollToEnd: true });
+  }
+
+  // The drawing becomes a frame; the scene stays as it is so you can move the
+  // pieces a little and capture the next one.
+  async function captureDrawing() {
+    if (state.mode !== "live") goLive();
+    ensureSize();
+    scene.renderTo(workCtx);
+    const frame = await makeFrame(await canvasToBlob(work));
     pushUndo();
     state.frames.push(frame);
     state.selected = -1;
@@ -301,7 +345,7 @@
   const allFrames = new Map();
   function releaseUnusedUrls() {
     const live = new Set(state.frames.map((f) => f.id));
-    state.undo.forEach((s) => s.frames.forEach((f) => live.add(f.id)));
+    state.undo.forEach((s) => s.frames?.forEach((f) => live.add(f.id)));
     for (const [id, f] of allFrames) {
       if (!live.has(id)) {
         URL.revokeObjectURL(f.url);
@@ -313,6 +357,11 @@
   function undo() {
     const snap = state.undo.pop();
     if (!snap) return;
+    if (snap.scene) {
+      scene.undo(snap.scene);
+      updateUI();
+      return;
+    }
     stop();
     state.frames = snap.frames;
     if (snap.size && (snap.size.w !== state.size?.w || snap.size.h !== state.size?.h)) setProjectSize(snap.size);
@@ -385,7 +434,8 @@
     el.stage.dataset.mode = mode;
     el.player.hidden = mode === "live";
     el.modeBadge.textContent =
-      mode === "live" ? "Live" : mode === "playing" ? "Playing" : `Frame ${state.selected + 1}`;
+      mode === "live" ? (isDrawing() ? "Drawing" : "Live") : mode === "playing" ? "Playing" : `Frame ${state.selected + 1}`;
+    scene.setActive(mode === "live" && isDrawing());
     el.playBtn.classList.toggle("is-playing", mode === "playing");
   }
 
@@ -430,6 +480,28 @@
     }
     onionCtx.globalAlpha = 1;
   }
+
+  function setSource(source) {
+    state.settings.source = source === "draw" ? "draw" : "camera";
+    const drawing = isDrawing();
+    el.stage.dataset.source = state.settings.source;
+    el.sourceButtons.forEach((b) => b.setAttribute("aria-checked", b.dataset.source === state.settings.source));
+    el.drawPanel.hidden = !drawing;
+    el.cameraPanel.hidden = drawing;
+    el.captureBtn.title = drawing ? "Capture the drawing as a frame (Enter)" : "Capture frame (Enter)";
+    if (drawing) ensureSize();
+    setMode(state.mode);
+    updateUI();
+  }
+
+  el.sourceButtons.forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.dataset.source === state.settings.source) return;
+      setSource(b.dataset.source);
+      if (state.mode !== "live") goLive();
+      scheduleSave();
+    })
+  );
 
   // ---------- Playback ----------
 
@@ -574,11 +646,12 @@
       reader.readAsDataURL(blob);
     });
 
-  // Format: { name, fps, settings, size, frames: [{ id, data }] }, where data is an
-  // image data URL. Files saved by the earlier version of this app use the same
-  // name/fps/frames[].data fields, so they open here too.
+  // Format: { name, fps, settings, size, frames: [{ id, data }], scene }, where
+  // data is an image data URL and scene holds the drawing (background and pieces,
+  // also as data URLs). Files saved by the earlier version of this app use the
+  // same name/fps/frames[].data fields, so they open here too.
   async function saveProject() {
-    if (!state.frames.length || state.busy) return;
+    if ((!state.frames.length && scene.isEmpty()) || state.busy) return;
     state.busy = true;
     updateUI();
     try {
@@ -586,19 +659,29 @@
         state.frames.map(async (f) => ({ id: f.id, data: await blobToDataUrl(f.blob) }))
       );
       const { deviceId, ...settings } = state.settings;
+      let drawing = null;
+      if (!scene.isEmpty()) {
+        const d = await scene.serialize();
+        drawing = {
+          ...d,
+          bg: await blobToDataUrl(d.bg),
+          pieces: await Promise.all(d.pieces.map(async ({ blob, ...p }) => ({ ...p, data: await blobToDataUrl(blob) }))),
+        };
+      }
       const project = {
         app: "animation-creator",
-        version: 1,
+        version: 2,
         name: state.settings.name,
         fps: state.settings.fps,
         settings,
         size: state.size,
         savedAt: new Date().toISOString(),
         frames,
+        scene: drawing,
       };
       const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
       download(blob, `${fileBase()}.json`);
-      toast(`Saved “${state.settings.name}” (${frames.length} frames).`);
+      toast(`Saved “${state.settings.name}” (${frames.length} frame${frames.length === 1 ? "" : "s"}${drawing ? " and the drawing" : ""}).`);
     } catch (err) {
       toast(`Save failed: ${err.message}`);
     } finally {
@@ -620,7 +703,22 @@
         const blob = await (await fetch(f.data)).blob();
         frames.push(await makeFrame(blob, String(f.id ?? uid())));
       }
-      if (!frames.length) throw new Error("no frames found in it");
+      const dataUrlBlob = async (url) =>
+        typeof url === "string" && url.startsWith("data:image/") ? (await fetch(url)).blob() : null;
+      let drawing = null;
+      if (project.scene && typeof project.scene === "object") {
+        drawing = {
+          ...project.scene,
+          bg: await dataUrlBlob(project.scene.bg),
+          pieces: await Promise.all(
+            (Array.isArray(project.scene.pieces) ? project.scene.pieces : []).map(async ({ data, ...p }) => ({
+              ...p,
+              blob: await dataUrlBlob(data),
+            }))
+          ),
+        };
+      }
+      if (!frames.length && !drawing) throw new Error("no frames found in it");
 
       stop();
       pushUndo();
@@ -630,11 +728,21 @@
       state.settings.name = String(project.name || file.name.replace(/\.json$/i, "") || "Untitled project");
       state.frames = frames;
       state.selected = -1;
-      const first = frames[0].img;
+      const first = frames[0]?.img;
       setProjectSize(
-        project.size?.w && project.size?.h ? project.size : fitSize(first.naturalWidth, first.naturalHeight)
+        project.size?.w && project.size?.h
+          ? project.size
+          : first
+          ? fitSize(first.naturalWidth, first.naturalHeight)
+          : state.size || { w: 1280, h: 720 }
       );
+      if (drawing) {
+        // Drawing undo steps refer to the old layers, so they can't apply any more.
+        state.undo = state.undo.filter((entry) => !entry.scene);
+        await scene.load(drawing);
+      }
       applySettings();
+      setSource(state.settings.source);
       goLive();
       afterChange();
       toast(`Opened “${state.settings.name}” (${frames.length} frames).`);
@@ -654,7 +762,7 @@
   function renderTimeline() {
     if (!state.frames.length) {
       el.timeline.innerHTML =
-        '<li class="timeline-empty">Capture or import frames to start your animation. Drag frames to reorder.</li>';
+        '<li class="timeline-empty">Capture, draw or import frames to start your animation. Drag frames to reorder.</li>';
       return;
     }
     const items = state.frames.map((frame, i) => {
@@ -763,9 +871,9 @@
     el.frameCount.textContent = n;
     el.duration.textContent = `${(n / state.settings.fps).toFixed(1)}s`;
     el.playBtn.disabled = n < 1 || state.busy;
-    el.captureBtn.disabled = state.busy || !state.stream;
+    el.captureBtn.disabled = state.busy || (!isDrawing() && !state.stream);
     el.exportBtn.disabled = n < 1 || state.busy;
-    el.saveBtn.disabled = n < 1 || state.busy;
+    el.saveBtn.disabled = (n < 1 && scene.isEmpty()) || state.busy;
     el.clearBtn.disabled = n < 1 || state.busy;
     el.dupBtn.disabled = !hasSel || state.busy;
     el.deleteBtn.disabled = !hasSel || state.busy;
@@ -853,6 +961,8 @@
       undo();
     } else if (e.metaKey || e.ctrlKey || e.altKey) {
       return;
+    } else if (isDrawing() && state.mode === "live" && tag !== "BUTTON" && scene.handleKey(e)) {
+      e.preventDefault();
     } else if (e.key === "Enter" && tag !== "BUTTON") {
       e.preventDefault();
       capture();
@@ -909,12 +1019,14 @@
 
   async function save() {
     try {
+      const drawing = state.size ? await scene.serialize() : null;
       await idb("readwrite", (store) =>
         store.put(
           {
             settings: state.settings,
             size: state.size,
             frames: state.frames.map((f) => ({ id: f.id, blob: f.blob })),
+            scene: drawing,
           },
           "current"
         )
@@ -929,11 +1041,13 @@
       const data = await idb("readonly", (store) => store.get("current"));
       if (!data) return;
       Object.assign(state.settings, data.settings);
+      const hasScene = !!(data.scene && (data.scene.pieces?.length || data.scene.bg));
+      if (data.size && (data.frames?.length || hasScene)) setProjectSize(data.size);
       if (data.frames?.length) {
         state.frames = await Promise.all(data.frames.map((f) => makeFrame(f.blob, f.id)));
-        if (data.size) setProjectSize(data.size);
         toast(`Restored ${state.frames.length} frames from your last session.`);
       }
+      if (hasScene && state.size) await scene.load(data.scene);
     } catch (err) {
       console.warn("Could not restore project", err);
     }
@@ -944,6 +1058,7 @@
   async function init() {
     await restore();
     applySettings();
+    setSource(state.settings.source);
     setMode("live");
     afterChange();
     await startCamera();

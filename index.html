@@ -34,6 +34,7 @@
     <section class="stage-wrap">
       <div id="stage" class="stage">
         <video id="video" playsinline muted></video>
+        <canvas id="sceneCanvas" class="scene" aria-label="Drawing canvas"></canvas>
         <canvas id="onionCanvas" class="overlay" aria-hidden="true"></canvas>
         <div id="grid" class="overlay grid" aria-hidden="true" hidden></div>
         <canvas id="playerCanvas" class="overlay player" hidden></canvas>
@@ -47,6 +48,17 @@
       </div>
 
       <div class="transport">
+        <div class="source-switch" role="radiogroup" aria-label="Frame source">
+          <button type="button" data-source="camera" role="radio" title="Capture frames from your camera">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" /></svg>
+            Camera
+          </button>
+          <button type="button" data-source="draw" role="radio" title="Draw a background and movable pieces">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.2 4.8l4 4L9 19H5v-4L15.2 4.8zm1.4-1.4l1.4-1.4a1 1 0 0 1 1.4 0l2.6 2.6a1 1 0 0 1 0 1.4l-1.4 1.4-4-4z" /></svg>
+            Draw
+          </button>
+        </div>
+        <div class="transport-main">
         <button id="playBtn" class="btn btn-icon" title="Play / pause (Space)" disabled>
           <svg viewBox="0 0 24 24" class="icon-play"><path d="M8 5v14l11-7z" /></svg>
           <svg viewBox="0 0 24 24" class="icon-pause"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
@@ -55,6 +67,7 @@
           <span class="capture-ring"></span>
           <span>Capture</span>
         </button>
+        </div>
         <div class="counter">
           <strong id="frameCount">0</strong> frames · <span id="duration">0.0s</span>
         </div>
@@ -62,28 +75,108 @@
     </section>
 
     <aside class="panel">
-      <h2>Camera</h2>
+      <div id="drawPanel" class="panel-group" hidden>
+        <h2>Draw</h2>
+        <div class="tool-row" role="group" aria-label="Tool">
+          <button type="button" class="tool" data-tool="brush" title="Brush (B)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 4.6l-1.3-1.3a1 1 0 0 0-1.4 0L9 12.3l2.7 2.7 9-9a1 1 0 0 0 0-1.4zM7.5 14a3 3 0 0 0-3 3c0 1.3-1.1 2-2 2 .9 1.2 2.5 2 4 2a4 4 0 0 0 4-4 3 3 0 0 0-3-3z" /></svg>
+            Brush
+          </button>
+          <button type="button" class="tool" data-tool="eraser" title="Eraser (E)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.2 3.6l4.2 4.2a2 2 0 0 1 0 2.8L12 19h8v2H8.4l-4.8-4.8a2 2 0 0 1 0-2.8L13.4 3.6a2 2 0 0 1 2.8 0zM5 15.8L8.2 19h1L12 16.2 7.8 12 5 14.8v1z" /></svg>
+            Eraser
+          </button>
+          <button type="button" class="tool" data-tool="move" title="Move pieces (V)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.5 3.5-1.4 1.4L13 5.8V11h5.2l-1.1-1.1 1.4-1.4L22 12l-3.5 3.5-1.4-1.4 1.1-1.1H13v5.2l1.1-1.1 1.4 1.4L12 22l-3.5-3.5 1.4-1.4 1.1 1.1V13H5.8l1.1 1.1-1.4 1.4L2 12l3.5-3.5 1.4 1.4L5.8 11H11V5.8L9.9 6.9 8.5 5.5z" /></svg>
+            Move
+          </button>
+        </div>
+        <div class="swatches" id="swatches">
+          <label class="swatch swatch-custom" title="Pick any colour">
+            <input id="colorInput" type="color" value="#1f2430" aria-label="Brush colour">
+          </label>
+        </div>
+        <label class="field">
+          <span>Brush size <output id="brushSizeOut">8 px</output></span>
+          <input id="brushSize" type="range" min="1" max="80" value="8">
+        </label>
+
+        <h2>Layers</h2>
+        <ol id="layerList" class="layer-list" role="listbox" aria-label="Layers"></ol>
+        <div class="layer-actions">
+          <button id="newPieceBtn" class="btn btn-small btn-accent" title="Add a new piece to draw (N)">+ New piece</button>
+          <button id="dupPieceBtn" class="btn btn-small" title="Duplicate piece">Copy</button>
+          <button id="forwardBtn" class="btn btn-small" title="Bring forward" aria-label="Bring forward">↑</button>
+          <button id="backBtn" class="btn btn-small" title="Send backward" aria-label="Send backward">↓</button>
+          <button id="deletePieceBtn" class="btn btn-small" title="Delete piece" aria-label="Delete piece">✕</button>
+        </div>
+
+        <div id="pieceProps" class="piece-props" hidden>
+          <label class="field">
+            <span>Piece size <output id="scaleOut">100%</output></span>
+            <input id="scaleRange" type="range" min="10" max="300" value="100">
+          </label>
+          <label class="field">
+            <span>Rotation <output id="rotOut">0°</output></span>
+            <input id="rotRange" type="range" min="-180" max="180" value="0">
+          </label>
+          <div class="button-row">
+            <button id="flipBtn" class="btn btn-small" aria-pressed="false">⇋ Flip</button>
+            <button id="resetTransformBtn" class="btn btn-small">Reset</button>
+          </div>
+        </div>
+
+        <div class="button-row">
+          <label class="btn btn-small" title="Add a picture as a movable piece">
+            <input id="pieceImageInput" type="file" accept="image/*" hidden>
+            Image piece
+          </label>
+          <label class="btn btn-small" title="Cover the background with a picture">
+            <input id="bgImageInput" type="file" accept="image/*" hidden>
+            Image background
+          </label>
+        </div>
+        <div class="button-row">
+          <label class="paper-field" title="Colour behind the background layer">
+            <input id="paperInput" type="color" value="#ffffff">
+            <span>Paper colour</span>
+          </label>
+          <button id="clearLayerBtn" class="btn btn-small" title="Erase everything on the selected layer">Clear layer</button>
+        </div>
+      </div>
+
+      <div id="cameraPanel" class="panel-group">
+        <h2>Camera</h2>
+        <label class="field">
+          <span>Source</span>
+          <select id="cameraSelect"></select>
+        </label>
+        <label class="toggle">
+          <input id="mirrorToggle" type="checkbox" checked>
+          <span>Mirror preview</span>
+        </label>
+        <label class="field">
+          <span>Self-timer</span>
+          <select id="timerSelect">
+            <option value="0">Off</option>
+            <option value="3">3 seconds</option>
+            <option value="5">5 seconds</option>
+          </select>
+        </label>
+      </div>
+
+      <h2>Guides</h2>
       <label class="field">
-        <span>Source</span>
-        <select id="cameraSelect"></select>
+        <span>Onion skin <output id="onionOut">35%</output></span>
+        <input id="onionRange" type="range" min="0" max="80" value="35">
       </label>
-      <label class="toggle">
-        <input id="mirrorToggle" type="checkbox" checked>
-        <span>Mirror preview</span>
+      <label class="field">
+        <span>Onion layers <output id="layersOut">1</output></span>
+        <input id="layersRange" type="range" min="1" max="3" value="1">
       </label>
       <label class="toggle">
         <input id="gridToggle" type="checkbox">
         <span>Rule-of-thirds grid</span>
-      </label>
-
-      <h2>Onion skin</h2>
-      <label class="field">
-        <span>Opacity <output id="onionOut">35%</output></span>
-        <input id="onionRange" type="range" min="0" max="80" value="35">
-      </label>
-      <label class="field">
-        <span>Layers <output id="layersOut">1</output></span>
-        <input id="layersRange" type="range" min="1" max="3" value="1">
       </label>
 
       <h2>Playback</h2>
@@ -94,16 +187,6 @@
       <label class="toggle">
         <input id="loopToggle" type="checkbox" checked>
         <span>Loop</span>
-      </label>
-
-      <h2>Capture</h2>
-      <label class="field">
-        <span>Self-timer</span>
-        <select id="timerSelect">
-          <option value="0">Off</option>
-          <option value="3">3 seconds</option>
-          <option value="5">5 seconds</option>
-        </select>
       </label>
 
       <details class="shortcuts">
@@ -117,6 +200,14 @@
           <dt>⌘/Ctrl Z</dt><dd>Undo</dd>
           <dt>⌘/Ctrl S</dt><dd>Save project file</dd>
           <dt>Esc</dt><dd>Back to live view</dd>
+        </dl>
+        <p class="shortcuts-sub">While drawing</p>
+        <dl>
+          <dt>B / E / V</dt><dd>Brush, eraser, move</dd>
+          <dt>N</dt><dd>New piece</dd>
+          <dt>[ ]</dt><dd>Brush size</dd>
+          <dt>Arrows</dt><dd>Nudge piece (Shift: more)</dd>
+          <dt>Del</dt><dd>Delete piece</dd>
         </dl>
       </details>
 
@@ -134,12 +225,13 @@
       </div>
     </div>
     <ol id="timeline" class="timeline" aria-label="Frames">
-      <li class="timeline-empty">Capture or import frames to start your animation. Drag frames to reorder.</li>
+      <li class="timeline-empty">Capture, draw or import frames to start your animation. Drag frames to reorder.</li>
     </ol>
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="draw.js"></script>
   <script src="app.js"></script>
 </body>
 
