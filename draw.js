@@ -12,6 +12,159 @@
 
   const SWATCHES = ["#1f2430", "#ffffff", "#ff5a5f", "#ff9f1c", "#ffd23f", "#3bb273", "#3a86ff", "#8338ec", "#8d5a3b", "#ff8fab"];
   const DEFAULT_PAPER = "#ffffff";
+  const INK = "#1f2430";
+  const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+  // Sticker sets. Emoji are drawn as text; shapes are drawn with paths and
+  // take the brush colour, so a bouncing ball or a star can be any colour.
+  const STICKER_SETS = [
+    { icon: "😀", label: "Faces", items: [..."😀😂😍😎🤔😮😢😡🥳😴🤖👻👽💀🤡👀"] },
+    { icon: "🐶", label: "Animals", items: [..."🐶🐱🐰🦊🐻🐼🐸🐵🐧🦄🐕🐈🐢🦖🐟🦋"] },
+    { icon: "🌳", label: "Nature", items: ["🌳", "🌲", "🌴", "🌵", "🌷", "🌻", "🍄", "🌈", "☀️", "🌙", "⭐", "☁️", "⛈️", "❄️", "🔥", "💧"] },
+    { icon: "🍕", label: "Food", items: [..."🍎🍌🍓🍉🍕🍔🍟🌭🍩🍪🎂🍦🍭🧁🥕🧀"] },
+    { icon: "🚀", label: "Things", items: ["⚽", "🏀", "🎈", "🎁", "🚗", "🚀", "✈️", "🚂", "🏠", "🏰", "⏰", "💡", "📦", "🎸", "👑", "💎"] },
+    {
+      icon: "◆",
+      label: "Shapes",
+      items: [
+        { shape: "ball", name: "Ball" },
+        { shape: "star", name: "Star" },
+        { shape: "heart", name: "Heart" },
+        { shape: "sparkle", name: "Sparkle" },
+        { shape: "burst", name: "Burst" },
+        { shape: "arrow", name: "Arrow" },
+        { shape: "speech", name: "Speech bubble" },
+        { shape: "thought", name: "Thought bubble" },
+      ],
+    },
+  ];
+
+  function starPath(g, points, outer, inner, turn = -Math.PI / 2) {
+    g.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const r = i % 2 ? inner : outer;
+      const a = turn + (i * Math.PI) / points;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.closePath();
+  }
+
+  // Each shape is drawn centred on 0,0 to fit an s × s box.
+  const SHAPES = {
+    ball(g, s, c) {
+      g.fillStyle = c;
+      g.beginPath();
+      g.arc(0, 0, s * 0.45, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "rgba(255,255,255,0.45)";
+      g.beginPath();
+      g.ellipse(-s * 0.15, -s * 0.17, s * 0.12, s * 0.08, -0.6, 0, Math.PI * 2);
+      g.fill();
+    },
+    star(g, s, c) {
+      starPath(g, 5, s * 0.5, s * 0.21);
+      g.fillStyle = c;
+      g.fill();
+    },
+    heart(g, s, c) {
+      const k = s / 2;
+      g.beginPath();
+      g.moveTo(0, k * 0.85);
+      g.bezierCurveTo(-k * 1.1, k * 0.1, -k * 0.95, -k * 0.85, -k * 0.45, -k * 0.85);
+      g.bezierCurveTo(-k * 0.15, -k * 0.85, 0, -k * 0.6, 0, -k * 0.45);
+      g.bezierCurveTo(0, -k * 0.6, k * 0.15, -k * 0.85, k * 0.45, -k * 0.85);
+      g.bezierCurveTo(k * 0.95, -k * 0.85, k * 1.1, k * 0.1, 0, k * 0.85);
+      g.fillStyle = c;
+      g.fill();
+    },
+    sparkle(g, s, c) {
+      g.beginPath();
+      const r = s * 0.5;
+      const q = s * 0.08;
+      g.moveTo(0, -r);
+      g.quadraticCurveTo(q, -q, r, 0);
+      g.quadraticCurveTo(q, q, 0, r);
+      g.quadraticCurveTo(-q, q, -r, 0);
+      g.quadraticCurveTo(-q, -q, 0, -r);
+      g.fillStyle = c;
+      g.fill();
+    },
+    burst(g, s, c) {
+      starPath(g, 12, s * 0.5, s * 0.34);
+      g.fillStyle = c;
+      g.fill();
+      g.lineWidth = Math.max(1, s * 0.03);
+      g.lineJoin = "round";
+      g.strokeStyle = INK;
+      g.stroke();
+    },
+    arrow(g, s, c) {
+      const k = s / 2;
+      g.beginPath();
+      g.moveTo(-k, -k * 0.18);
+      g.lineTo(k * 0.2, -k * 0.18);
+      g.lineTo(k * 0.2, -k * 0.5);
+      g.lineTo(k, 0);
+      g.lineTo(k * 0.2, k * 0.5);
+      g.lineTo(k * 0.2, k * 0.18);
+      g.lineTo(-k, k * 0.18);
+      g.closePath();
+      g.fillStyle = c;
+      g.fill();
+    },
+    speech(g, s) {
+      const k = s / 2;
+      const lw = Math.max(1, s * 0.03);
+      g.beginPath();
+      g.roundRect(-k + lw, -k * 0.7, s - lw * 2, k * 1.1, k * 0.3);
+      g.moveTo(-k * 0.35, k * 0.38);
+      g.lineTo(-k * 0.55, k * 0.8);
+      g.lineTo(-k * 0.05, k * 0.38);
+      g.fillStyle = "#fff";
+      g.strokeStyle = INK;
+      g.lineWidth = lw;
+      g.lineJoin = "round";
+      g.stroke();
+      g.fill();
+      // Cover the seam where the tail meets the bubble.
+      g.fillRect(-k * 0.33, k * 0.38 - lw * 1.5, k * 0.26, lw * 2);
+    },
+    thought(g, s) {
+      const k = s / 2;
+      const lw = Math.max(1, s * 0.03);
+      g.fillStyle = "#fff";
+      g.strokeStyle = INK;
+      g.lineWidth = lw;
+      for (const [x, y, rx, ry] of [
+        [k * 0.08, -k * 0.2, k * 0.88, k * 0.52],
+        [-k * 0.55, k * 0.55, k * 0.13, k * 0.11],
+        [-k * 0.78, k * 0.82, k * 0.08, k * 0.07],
+      ]) {
+        g.beginPath();
+        g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    },
+  };
+
+  const stickerName = (item) => (typeof item === "string" ? item : item.name);
+
+  // Draw a sticker centred at cx, cy, about s pixels across.
+  function drawSticker(g, item, cx, cy, s, color) {
+    g.save();
+    g.globalCompositeOperation = "source-over";
+    g.translate(cx, cy);
+    if (typeof item === "string") {
+      g.font = `${Math.round(s * 0.82)}px ${EMOJI_FONT}`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(item, 0, s * 0.04);
+    } else {
+      SHAPES[item.shape](g, s, color);
+    }
+    g.restore();
+  }
 
   function create({ canvas, onHistory, onChange, onInactivePointer, toast }) {
     const $ = (id) => document.getElementById(id);
@@ -38,6 +191,11 @@
       clearLayer: $("clearLayerBtn"),
       pieceImage: $("pieceImageInput"),
       bgImage: $("bgImageInput"),
+      stickerTabs: $("stickerTabs"),
+      stickerGrid: $("stickerGrid"),
+      stickerSize: $("stickerSize"),
+      stickerSizeOut: $("stickerSizeOut"),
+      stickerHint: $("stickerHint"),
     };
 
     const ctx = canvas.getContext("2d");
@@ -52,6 +210,9 @@
     let color = SWATCHES[0];
     let size = 8;
     let pieceCounter = 0;
+    let stickerSet = 0;
+    let stamp = STICKER_SETS[0].items[0];
+    let stickerSize = Number(ui.stickerSize.value) || 160;
 
     // ---------- Layers ----------
 
@@ -329,10 +490,10 @@
       c.stroke();
       c.restore();
       const pad = lw / 2 + 2;
-      const minX = Math.min(a.x, b.x) - pad;
-      const minY = Math.min(a.y, b.y) - pad;
-      const maxX = Math.max(a.x, b.x) + pad;
-      const maxY = Math.max(a.y, b.y) + pad;
+      growDirty(Math.min(a.x, b.x) - pad, Math.min(a.y, b.y) - pad, Math.max(a.x, b.x) + pad, Math.max(a.y, b.y) + pad);
+    }
+
+    function growDirty(minX, minY, maxX, maxY) {
       const d = stroke.dirty;
       stroke.dirty = d
         ? {
@@ -342,6 +503,17 @@
             h: Math.max(d.y + d.h, maxY) - Math.min(d.y, minY),
           }
         : { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
+
+    // Stamp sizes are in stage pixels, so a stamp on a scaled piece is drawn
+    // at the inverse scale and looks the same size on screen.
+    const stampSize = (layer) => stickerSize / (layer === bg ? 1 : layer.scale);
+
+    function stampAt(pt) {
+      const s = stampSize(stroke.layer);
+      drawSticker(stroke.layer.canvas.getContext("2d"), stamp, pt.x, pt.y, s, color);
+      const r = s * 0.75; // emoji glyphs can spill a little past their box
+      growDirty(pt.x - r, pt.y - r, pt.x + r, pt.y + r);
     }
 
     canvas.addEventListener("pointerdown", (e) => {
@@ -371,7 +543,8 @@
         return;
       }
       stroke = { layer, before: snapshot(layer), pivot: pivotOf(layer), dirty: null, last: toLocal(selectedPiece(), pt) };
-      strokeSegment(stroke.last, stroke.last);
+      if (tool === "stamp") stampAt(stroke.last);
+      else strokeSegment(stroke.last, stroke.last);
       render();
     });
 
@@ -388,8 +561,18 @@
         if (active && tool === "move") canvas.style.cursor = hitTest(toCanvas(e)) ? "grab" : "default";
         return;
       }
-      const events = e.getCoalescedEvents?.() || [e];
       const p = selectedPiece();
+      if (tool === "stamp") {
+        // Dragging leaves a trail of stamps spaced about one sticker apart.
+        const next = toLocal(stroke.layer === bg ? null : p, toCanvas(e));
+        if (Math.hypot(next.x - stroke.last.x, next.y - stroke.last.y) >= stampSize(stroke.layer) * 0.9) {
+          stampAt(next);
+          stroke.last = next;
+          render();
+        }
+        return;
+      }
+      const events = e.getCoalescedEvents?.() || [e];
       for (const ev of events.length ? events : [e]) {
         const next = toLocal(stroke.layer === bg ? null : p, toCanvas(ev));
         strokeSegment(stroke.last, next);
@@ -430,6 +613,10 @@
       ui.tools.forEach((b) => b.setAttribute("aria-pressed", b.dataset.tool === tool));
       canvas.dataset.activeTool = tool;
       canvas.style.cursor = "";
+      ui.stickerHint.textContent =
+        tool === "stamp"
+          ? "Pick a sticker, then click or drag on the stage to stamp it onto the selected layer."
+          : "Click a sticker to add it as a movable piece. With Stamp, click the stage to stamp it onto the selected layer.";
     }
 
     function setColor(next) {
@@ -439,12 +626,75 @@
         s.classList.toggle("active", s.dataset.color.toLowerCase() === next.toLowerCase())
       );
       if (tool === "eraser") setTool("brush");
+      if (STICKER_SETS[stickerSet].label === "Shapes") renderStickers();
     }
 
     function setBrushSize(next) {
       size = Math.max(1, Math.min(80, Math.round(next)));
       ui.size.value = size;
       ui.sizeOut.textContent = `${size} px`;
+    }
+
+    function setStickerSize(next) {
+      stickerSize = Math.max(32, Math.min(480, Math.round(next)));
+      ui.stickerSize.value = stickerSize;
+      ui.stickerSizeOut.textContent = `${stickerSize} px`;
+    }
+
+    // A sticker becomes its own piece in the middle of the stage, ready to drag.
+    function addSticker(item) {
+      if (!w) return;
+      const p = makePiece({ name: stickerName(item) });
+      drawSticker(p.canvas.getContext("2d"), item, w / 2, h / 2, stickerSize, color);
+      refreshLayer(p);
+      pieces.push(p);
+      selectedId = p.id;
+      setTool("move");
+      record({ type: "add", id: p.id });
+    }
+
+    // Shape previews use the brush colour, lifted when it would vanish on the dark panel.
+    function previewColor() {
+      const n = parseInt(color.slice(1), 16);
+      const lum = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+      return lum < 0.3 ? "#c9ced9" : color;
+    }
+
+    function renderStickers() {
+      ui.stickerTabs.replaceChildren(
+        ...STICKER_SETS.map((set, i) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "sticker-tab";
+          b.dataset.set = i;
+          b.textContent = set.icon;
+          b.title = set.label;
+          b.setAttribute("role", "tab");
+          b.setAttribute("aria-label", set.label);
+          b.setAttribute("aria-selected", i === stickerSet);
+          return b;
+        })
+      );
+      ui.stickerGrid.setAttribute("aria-label", STICKER_SETS[stickerSet].label);
+      ui.stickerGrid.replaceChildren(
+        ...STICKER_SETS[stickerSet].items.map((item, i) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "sticker" + (item === stamp ? " active" : "");
+          b.dataset.index = i;
+          b.title = stickerName(item);
+          b.setAttribute("aria-label", `Sticker ${stickerName(item)}`);
+          if (typeof item === "string") {
+            b.textContent = item;
+          } else {
+            const c = newCanvas(44, 44);
+            drawSticker(c.getContext("2d"), item, 22, 22, 40, previewColor());
+            b.append(c);
+            c.style.width = c.style.height = "22px";
+          }
+          return b;
+        })
+      );
     }
 
     function newPiece() {
@@ -623,6 +873,25 @@
       })
     );
 
+    renderStickers();
+    ui.stickerTabs.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-set]");
+      if (!b) return;
+      stickerSet = Number(b.dataset.set);
+      renderStickers();
+    });
+    ui.stickerGrid.addEventListener("click", (e) => {
+      const b = e.target.closest(".sticker");
+      if (!b) return;
+      stamp = STICKER_SETS[stickerSet].items[Number(b.dataset.index)];
+      if (tool === "stamp") renderStickers();
+      else {
+        addSticker(stamp);
+        renderStickers();
+      }
+    });
+    ui.stickerSize.addEventListener("input", () => setStickerSize(Number(ui.stickerSize.value)));
+
     ui.swatches.addEventListener("click", (e) => {
       const s = e.target.closest(".swatch[data-color]");
       if (s) setColor(s.dataset.color);
@@ -715,6 +984,7 @@
       if (key === "b") setTool("brush");
       else if (key === "e") setTool("eraser");
       else if (key === "v") setTool("move");
+      else if (key === "s" && !e.metaKey && !e.ctrlKey) setTool("stamp");
       else if (key === "n") newPiece();
       else if (key === "[") setBrushSize(size - (size > 10 ? 4 : 1));
       else if (key === "]") setBrushSize(size + (size >= 10 ? 4 : 1));

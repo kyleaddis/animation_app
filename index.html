@@ -90,6 +90,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.5 3.5-1.4 1.4L13 5.8V11h5.2l-1.1-1.1 1.4-1.4L22 12l-3.5 3.5-1.4-1.4 1.1-1.1H13v5.2l1.1-1.1 1.4 1.4L12 22l-3.5-3.5 1.4-1.4 1.1 1.1V13H5.8l1.1 1.1-1.4 1.4L2 12l3.5-3.5 1.4 1.4L5.8 11H11V5.8L9.9 6.9 8.5 5.5z" /></svg>
             Move
           </button>
+          <button type="button" class="tool" data-tool="stamp" title="Stamp the chosen sticker (S)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4 4 0 0 0-2 7.5V13H6a3 3 0 0 0-3 3v2h18v-2a3 3 0 0 0-3-3h-4V9.5A4 4 0 0 0 12 2zM4 20h16v2H4z" /></svg>
+            Stamp
+          </button>
         </div>
         <div class="swatches" id="swatches">
           <label class="swatch swatch-custom" title="Pick any colour">
@@ -100,6 +104,15 @@
           <span>Brush size <output id="brushSizeOut">8 px</output></span>
           <input id="brushSize" type="range" min="1" max="80" value="8">
         </label>
+
+        <h2>Stickers</h2>
+        <div class="sticker-tabs" id="stickerTabs" role="tablist" aria-label="Sticker sets"></div>
+        <div class="sticker-grid" id="stickerGrid" role="tabpanel"></div>
+        <label class="field">
+          <span>Sticker size <output id="stickerSizeOut">160 px</output></span>
+          <input id="stickerSize" type="range" min="32" max="480" step="8" value="160">
+        </label>
+        <p class="hint" id="stickerHint">Click a sticker to add it as a movable piece. With Stamp, click the stage to stamp it onto the selected layer.</p>
 
         <h2>Layers</h2>
         <ol id="layerList" class="layer-list" role="listbox" aria-label="Layers"></ol>
@@ -203,7 +216,7 @@
         </dl>
         <p class="shortcuts-sub">While drawing</p>
         <dl>
-          <dt>B / E / V</dt><dd>Brush, eraser, move</dd>
+          <dt>B / E / V / S</dt><dd>Brush, eraser, move, stamp</dd>
           <dt>N</dt><dd>New piece</dd>
           <dt>[ ]</dt><dd>Brush size</dd>
           <dt>Arrows</dt><dd>Nudge piece (Shift: more)</dd>

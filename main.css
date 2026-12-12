@@ -802,7 +802,7 @@ input[type="range"] {
 
 .tool-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 
@@ -872,6 +872,80 @@ input[type="range"] {
   height: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+.sticker-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.sticker-tab {
+  padding: 5px 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.sticker-tab:hover {
+  opacity: 1;
+}
+
+.sticker-tab[aria-selected="true"] {
+  border-color: var(--border);
+  background: var(--surface-2);
+  opacity: 1;
+}
+
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.sticker {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.15s;
+}
+
+.sticker:hover {
+  background: rgba(255, 255, 255, 0.08);
+  transform: scale(1.15);
+}
+
+.sticker.active {
+  border-color: var(--accent);
+  background: rgba(255, 90, 95, 0.14);
+}
+
+.sticker svg {
+  width: 22px;
+  height: 22px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .layer-list {
